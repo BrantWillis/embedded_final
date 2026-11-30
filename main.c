@@ -25,15 +25,23 @@
 #include "music.h"
 #include "song_lib.h"
 #include "../LP_MSPM0G3507/LCD.h"
+#include "../LP_MSPM0G3507/ADC.h"
+#include "../LP_MSPM0G3507/DAC.h"
 
 #include <stdio.h>
 #include <math.h>
 #include <stdint.h>
 
 #define SAMPLE_RATE  8000       // sample rate (Hz)
-#define LUT_SIZE 4096  // lookup table size
+#define LUT_SIZE 1024  // lookup table size
+#define LUT_SHIFT 10 // log_10(LUT_SIZE)
 
-uint16_t LUT[LUT_SIZE];      // our sine wave LUT
+int16_t LUT[LUT_SIZE];      // our sine wave LUT
+
+//keeping track of frequency for phase accumulation and DAC playback
+int16_t delta = 169;
+int16_t f = 0;
+volatile int16_t phase_accum = 0;
 
 // Function prototypes
 FSMState NextStateDiagram(void *FSM);
@@ -85,7 +93,7 @@ typedef struct {
 Callback_s Group1 = {(void *) 0,Group1CallbackFunction};
 
 // Global variables for timer configurations.
-// Timer 8 used for time delay.
+// Timer 8 used for time delay and joystick read.
 Timer_ClockConfig TimerG8ClockConfig =
 {
  .clockSel = GPTIMER_CLKSEL_BUSCLK_SEL_ENABLE,
@@ -104,43 +112,22 @@ Timer_InterruptConfig TimerG8InterruptConfig =
     .priority = 2
 };
 
-Timer_ClockConfig TimerA1ClockConfig =
-{
- .clockSel = GPTIMER_CLKSEL_BUSCLK_SEL_ENABLE,
- .divideRatio = GPTIMER_CLKDIV_RATIO_DIV_BY_1,
- .prescale = 31
-};
-Timer_TimerConfig TimerA1TimerConfig =
-{
- .period = 1000,
- .timerMode = (GPTIMER_CTRCTL_CM_DOWN | GPTIMER_CTRCTL_REPEAT_REPEAT_1)
-};
-// Timer A1 used to produce PWM on buzzer. Buzzer output is PB4,
-// connected to Timer A1, capture/compare register C0 (mode 4)
-Timer_PWMConfig TimerA1PWMConfig =
-{
- .index = PB4INDEX,
- .iomuxMode = (IOMUX_PINCM_PC_CONNECTED | IOMUX_MODE4),
- .ccr = 0,
- .ccpd = GPTIMER_CCPD_C0CCP0_OUTPUT,
- .ccctl = GPTIMER_CCCTL_01_COC_COMPARE,
- .octl = GPTIMER_OCTL_01_CCPO_FUNCVAL,
- .ccact = (GPTIMER_CCACT_01_CDACT_CCP_LOW | GPTIMER_CCACT_01_LACT_CCP_HIGH),
- .duty = 1000,
-};
-
 DAC_Config SpeakerDACConfig =
 {
     .sampleRate = 8000,
     .reference = ADCVREF_VDDA
 };
 
-int main (void) {
-    InitializeDAC(DAC0, &SpeakerDACConfig);
+ADC_Config JoystickADCConfig = {
+    .channel = 2,
+    .ClockFrequency = PROJECT_CLOCK_FREQUENCY,
+    .reference = ADCVREF_VDDA
+};
 
-    //lookup table generation?
+int main (void) {
+    //lookup table generation
     for (int i = 0; i < LUT_SIZE; i++) {
-        LUT[i] = (int16_t)(2048 * sinf(2.0f * M_PI * (float)i / LUT_SIZE));
+        LUT[i] = (int16_t)(2047.0f * sinf(2.0f * (float)M_PI * i / LUT_SIZE));
     }
 
     FSMType Buzzer_Pushbutton_FSM = {
@@ -156,14 +143,13 @@ int main (void) {
 
     InitializeBoosterpack(CLOCK_FREQUENCY);
     InitializeADC(ADC0, &JoystickADCConfig);
-
+    InitializeDAC(DAC0, &SpeakerDACConfig);
 
     LCD_Init();
     LCD_FillScreen(LCD_BLACK);
     LCD_SetTextColor(LCD_CYAN);
 
     Group1.CallbackObject = (void *) &Buzzer_Pushbutton_FSM;
-
     Dac0.CallbackObject = (void *) &Buzzer_Pushbutton_FSM;
 
     __disable_irq();
@@ -184,12 +170,6 @@ int main (void) {
 
     __enable_irq();
 
-    // Configure timer A1 to generate the PWM output.
-    InitializeTimerClock(TIMA1,&TimerA1ClockConfig);
-    InitializeTimerCompare(TIMA1,&TimerA1TimerConfig);
-    InitializeTimerPWM(TIMA1,&TimerA1PWMConfig);
-    EnableTimer(TIMA1);
-
     // Configure timer G8 to use for the time delay.
     __disable_irq();
     TimerG8.CallbackObject = (void *) &Buzzer_Pushbutton_FSM;
@@ -208,45 +188,8 @@ int main (void) {
     char *CurrStateStr;
     char *JstckDirStr;
 
-    /*const int BUFF_SIZE = 4096;  // size of output buffer (samples)
-    int16_t buff[BUFF_SIZE];     // output buffer
-
-    const int f = 500;          // frequency we want to generate (Hz)
-
-    const float delta_phi = (float) f / SAMPLE_RATE * LUT_SIZE;
-                                // phase increment
-
-    float phase = 0.0f;          // phase accumulator
-
-    // generate buffer of output
-    for (int i = 0; i < BUFF_SIZE; ++i)
-    {
-        int phase_i = (int)phase;        // get integer part of our phase
-        buff[i] = 0.1 * LUT[phase_i];          // get sample value from LUT
-        phase += 1;              // increment phase
-        if (phase >= (float)LUT_SIZE)    // handle wraparound
-            phase -= (float)LUT_SIZE;
-    }*/
-
-    /*const int BUFF_SIZE = 4096;
-    volatile int16_t buff[BUFF_SIZE];
-
-    int16_t f = 330; // playback Hz, up to 16384 :)
-    int16_t delta = (int16_t)(((int32_t)f * LUT_SIZE ) / SAMPLE_RATE);
-    volatile int16_t phase = 0;
-
-    for (int i = 0; i < BUFF_SIZE; ++i)
-    {
-        buff[i] = 0.1 * (LUT[phase] + 2047);
-        
-        phase += delta;
-        phase &= LUT_SIZE-1;
-    }*/
-
     while (1) {
-        //PlayDAC(buff, BUFF_SIZE);
-        //while(DACPlaybackBusy()) {}
-        /*__WFI(); // wait for interrupt
+        __WFI(); // wait for interrupt
         if(refresh_flag == TRUE) {
             refresh_flag = FALSE;
             LCD_SetCursor(0, 0);
@@ -261,7 +204,7 @@ int main (void) {
                 JstckDirStr
                 );
             LCD_OutString(OutputBuffer);
-        }*/
+        }
     }
 
     return 0;
@@ -294,14 +237,9 @@ FSMState NextStateDiagram(void *FSM)
 }
 
 void PlayNote(uint32_t frequency) {
-    uint32_t newPer = ConvertFrequency(frequency);
-    
-    //50% duty cycle, period from converted frequency
-    TimerA1PWMConfig.duty = newPer / 2;
-    UpdateDutyCycle(TIMA1,&TimerA1PWMConfig);
-    
-    TimerA1TimerConfig.period = newPer;
-    TIMA1->COUNTERREGS.LOAD = TimerA1TimerConfig.period;
+    //update delta for the DAC FIFO callback
+    delta = (int16_t)(((int32_t)frequency << LUT_SHIFT ) / SAMPLE_RATE);
+    f = frequency;
 }
 
 //note change and joystick read timer callback
@@ -353,7 +291,6 @@ void TimerG8CallbackFunction(void *CallbackObject) {
 
     if (FSM_l->CurrentState == Stop) {
         PlayNote(NOTE_SILENT);
-        //refresh_flag = TRUE;
     }
     else if (TIMG8->CPU_INT.IIDX == GPTIMER_CPU_INT_IIDX_STAT_Z && FSM_l->CurrentState == Start) {
         FSM_l->IntervalCounter += 1;
@@ -404,74 +341,18 @@ uint32_t ConvertFrequency(uint32_t NoteFrequency) {
     return (PROJECT_CLOCK_FREQUENCY / ((32) * NoteFrequency));
 }
 
-static const uint16_t * volatile PlaySamples = 0;
-static volatile int32_t PlayIndex = 0;
-static volatile int32_t PlayStep = 1;
-static volatile uint32_t PlayRemaining = 0;
-static volatile uint32_t PlayBusy = 0;
-
-void PlayDAC(const uint16_t *samples, uint32_t count)
-{
-    // TODO: remember the buffer, start at its first sample, step forward,
-    // and set the number of samples left. Set PlayBusy LAST: the FIFO
-    // interrupt starts streaming as soon as it sees PlayBusy = 1.
-    PlaySamples = samples;
-    PlayRemaining = count;
-    PlayStep = 1;
-    PlayIndex = 0;
-    
-    PlayBusy = 1;
-}
-
-void PlayDACReversed(const uint16_t *samples, uint32_t count)
-{
-    // TODO: same as PlayDAC(), but start at the LAST sample and
-    // step backward. If your callback uses PlayIndex, PlayStep and
-    // PlayRemaining, it needs no change at all.
-    PlaySamples = samples;
-    PlayRemaining = count;
-    PlayStep = -1;
-    PlayIndex = count - 1;
-
-    PlayBusy = 1;
-}
-
-uint32_t DACPlaybackBusy(void)
-{
-    return PlayBusy;
-}
-
-// Called from DAC0_IRQHandler when the FIFO is half empty:
-// push the next recorded sample, or hold mid-scale when idle.
+// Called from DAC0_IRQHandler when the FIFO is half empty
 static void DACFifoRefill(void *CallbackObject)
 {
-    const int BUFF_SIZE = 4096;
-    volatile int16_t buff[BUFF_SIZE];
-
-    int16_t f = 330; // playback Hz, up to 16384 :)
-    int16_t delta = (int16_t)(((int32_t)f * LUT_SIZE ) / SAMPLE_RATE);
-    volatile int16_t phase = 0;
-
-    for (int i = 0; i < BUFF_SIZE; ++i)
-    {
-        buff[i] = 0.1 * (LUT[phase] + 2047);
-        
-        phase += delta;
-        phase &= LUT_SIZE-1;
-    }
-
     // IIDX names the pending interrupt; reading it also clears that flag.
     switch (DAC0->CPU_INT.IIDX) {
         case DAC12_CPU_INT_IIDX_STAT_FIFO1B2IFG:   // FIFO half empty
-            // TODO: if a buffer is playing, send its next sample with
-            // WriteDAC(), move PlayIndex by PlayStep, count down
-            // PlayRemaining, and clear PlayBusy after the last sample.
-            // Otherwise send DAC_MIDSCALE (silence).
-            if(PlayBusy) {
-                WriteDAC(DAC0, PlaySamples[PlayIndex]);
-                PlayIndex += PlayStep;
-                PlayRemaining -= 1;
-                if(PlayRemaining == 0) PlayBusy = 0;
+            if(f != 0) {
+                //play at current frequency, 0.01 is volume scaler
+                WriteDAC(DAC0, 0.01 * (LUT[phase_accum]) + 2047);
+            
+                phase_accum += delta;
+                phase_accum &= LUT_SIZE-1;
             }
             else {
                 WriteDAC(DAC0, DAC_MIDSCALE);
