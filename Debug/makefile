@@ -10,6 +10,7 @@ GEN_CMDS__FLAG :=
 ORDERED_OBJS += \
 "./FSM.o" \
 "./main.o" \
+"./playback.o" \
 "./startup_mspm0g350x_ticlang.o" \
 "./LP_MSPM0G3507/ADC.o" \
 "./LP_MSPM0G3507/DAC.o" \
@@ -150,8 +151,8 @@ final_la_design.out: $(OBJS) $(CMD_SRCS) $(GEN_CMDS)
 # Other Targets
 clean:
 	-$(RM) $(EXE_OUTPUTS__QUOTED)
-	-$(RM) "FSM.o" "main.o" "startup_mspm0g350x_ticlang.o" "LP_MSPM0G3507/ADC.o" "LP_MSPM0G3507/DAC.o" "LP_MSPM0G3507/LCD.o" "LP_MSPM0G3507/MKII.o" "LP_MSPM0G3507/SPI.o" "LP_MSPM0G3507/bsp.o" "LP_MSPM0G3507/clock.o" "LP_MSPM0G3507/i2c.o" "LP_MSPM0G3507/mspm0g350x_int.o" "LP_MSPM0G3507/opt3001.o" "LP_MSPM0G3507/timer.o" "LP_MSPM0G3507/tmp006.o" "LP_MSPM0G3507/uart.o" 
-	-$(RM) "FSM.d" "main.d" "startup_mspm0g350x_ticlang.d" "LP_MSPM0G3507/ADC.d" "LP_MSPM0G3507/DAC.d" "LP_MSPM0G3507/LCD.d" "LP_MSPM0G3507/MKII.d" "LP_MSPM0G3507/SPI.d" "LP_MSPM0G3507/bsp.d" "LP_MSPM0G3507/clock.d" "LP_MSPM0G3507/i2c.d" "LP_MSPM0G3507/mspm0g350x_int.d" "LP_MSPM0G3507/opt3001.d" "LP_MSPM0G3507/timer.d" "LP_MSPM0G3507/tmp006.d" "LP_MSPM0G3507/uart.d" 
+	-$(RM) "FSM.o" "main.o" "playback.o" "startup_mspm0g350x_ticlang.o" "LP_MSPM0G3507/ADC.o" "LP_MSPM0G3507/DAC.o" "LP_MSPM0G3507/LCD.o" "LP_MSPM0G3507/MKII.o" "LP_MSPM0G3507/SPI.o" "LP_MSPM0G3507/bsp.o" "LP_MSPM0G3507/clock.o" "LP_MSPM0G3507/i2c.o" "LP_MSPM0G3507/mspm0g350x_int.o" "LP_MSPM0G3507/opt3001.o" "LP_MSPM0G3507/timer.o" "LP_MSPM0G3507/tmp006.o" "LP_MSPM0G3507/uart.o" 
+	-$(RM) "FSM.d" "main.d" "playback.d" "startup_mspm0g350x_ticlang.d" "LP_MSPM0G3507/ADC.d" "LP_MSPM0G3507/DAC.d" "LP_MSPM0G3507/LCD.d" "LP_MSPM0G3507/MKII.d" "LP_MSPM0G3507/SPI.d" "LP_MSPM0G3507/bsp.d" "LP_MSPM0G3507/clock.d" "LP_MSPM0G3507/i2c.d" "LP_MSPM0G3507/mspm0g350x_int.d" "LP_MSPM0G3507/opt3001.d" "LP_MSPM0G3507/timer.d" "LP_MSPM0G3507/tmp006.d" "LP_MSPM0G3507/uart.d" 
 	-@echo ' '
 
 .PHONY: all clean dependents

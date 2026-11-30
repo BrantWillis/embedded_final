@@ -37,7 +37,8 @@ main.o: ../main.c \
  ../song_lib.h ../../LP_MSPM0G3507/LCD.h \
  ../../LP_MSPM0G3507/bsp.h \
  ../../LP_MSPM0G3507/clock.h \
- ../../LP_MSPM0G3507/SPI.h
+ ../../LP_MSPM0G3507/SPI.h ../../LP_MSPM0G3507/DAC.h \
+ ../../LP_MSPM0G3507/ADC.h ../playback.h
 /Applications/ti/mspm0_sdk_2_11_00_07/source/ti/devices/msp/msp.h:
 /Applications/ti/mspm0_sdk_2_11_00_07/source/ti/devices/DeviceFamily.h:
 /Applications/ti/mspm0_sdk_2_11_00_07/source/ti/devices/msp/m0p/mspm0g350x.h:
@@ -81,3 +82,6 @@ main.o: ../main.c \
 ../../LP_MSPM0G3507/bsp.h:
 ../../LP_MSPM0G3507/clock.h:
 ../../LP_MSPM0G3507/SPI.h:
+../../LP_MSPM0G3507/DAC.h:
+../../LP_MSPM0G3507/ADC.h:
+../playback.h:
