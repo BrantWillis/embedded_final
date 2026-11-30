@@ -25,28 +25,24 @@
 #include "music.h"
 #include "song_lib.h"
 #include "../LP_MSPM0G3507/LCD.h"
-#include "../LP_MSPM0G3507/ADC.h"
-#include "../LP_MSPM0G3507/DAC.h"
 
 #include <stdio.h>
 #include <math.h>
 #include <stdint.h>
 
-const int sample_rate = 48000;       // sample rate (Hz)
-#define LUT_SIZE 1024  // lookup table size
+#define SAMPLE_RATE  8000       // sample rate (Hz)
+#define LUT_SIZE 4096  // lookup table size
 
 uint16_t LUT[LUT_SIZE];      // our sine wave LUT
 
-#define DAC_SAMPLE_RATE 16000
-
-ADC_Config JoystickADCConfig = {
-    .channel        = 2,
-    .reference      = ADCVREF_VDDA, 
-    .ClockFrequency = CLOCK_FREQUENCY
-};
-
 // Function prototypes
 FSMState NextStateDiagram(void *FSM);
+
+static void DACFifoRefill(void *CallbackObject);
+
+// Overrides the weak Dac0 callback in mspm0g350x_int.c so
+// DAC0_IRQHandler dispatches here.
+Callback_s Dac0 = {(void *) 0, DACFifoRefill};
 
 const Song MaryHadALittleLambSong = {
     .notes = MaryHadALittleLamb,
@@ -133,11 +129,18 @@ Timer_PWMConfig TimerA1PWMConfig =
  .duty = 1000,
 };
 
+DAC_Config SpeakerDACConfig =
+{
+    .sampleRate = 8000,
+    .reference = ADCVREF_VDDA
+};
+
 int main (void) {
+    InitializeDAC(DAC0, &SpeakerDACConfig);
 
     //lookup table generation?
     for (int i = 0; i < LUT_SIZE; i++) {
-        LUT[i] = (uint16_t)(2048 * sinf(2.0f * M_PI * (float)i / LUT_SIZE));
+        LUT[i] = (int16_t)(2048 * sinf(2.0f * M_PI * (float)i / LUT_SIZE));
     }
 
     FSMType Buzzer_Pushbutton_FSM = {
@@ -160,6 +163,8 @@ int main (void) {
     LCD_SetTextColor(LCD_CYAN);
 
     Group1.CallbackObject = (void *) &Buzzer_Pushbutton_FSM;
+
+    Dac0.CallbackObject = (void *) &Buzzer_Pushbutton_FSM;
 
     __disable_irq();
 
@@ -203,8 +208,45 @@ int main (void) {
     char *CurrStateStr;
     char *JstckDirStr;
 
+    /*const int BUFF_SIZE = 4096;  // size of output buffer (samples)
+    int16_t buff[BUFF_SIZE];     // output buffer
+
+    const int f = 500;          // frequency we want to generate (Hz)
+
+    const float delta_phi = (float) f / SAMPLE_RATE * LUT_SIZE;
+                                // phase increment
+
+    float phase = 0.0f;          // phase accumulator
+
+    // generate buffer of output
+    for (int i = 0; i < BUFF_SIZE; ++i)
+    {
+        int phase_i = (int)phase;        // get integer part of our phase
+        buff[i] = 0.1 * LUT[phase_i];          // get sample value from LUT
+        phase += 1;              // increment phase
+        if (phase >= (float)LUT_SIZE)    // handle wraparound
+            phase -= (float)LUT_SIZE;
+    }*/
+
+    /*const int BUFF_SIZE = 4096;
+    volatile int16_t buff[BUFF_SIZE];
+
+    int16_t f = 330; // playback Hz, up to 16384 :)
+    int16_t delta = (int16_t)(((int32_t)f * LUT_SIZE ) / SAMPLE_RATE);
+    volatile int16_t phase = 0;
+
+    for (int i = 0; i < BUFF_SIZE; ++i)
+    {
+        buff[i] = 0.1 * (LUT[phase] + 2047);
+        
+        phase += delta;
+        phase &= LUT_SIZE-1;
+    }*/
+
     while (1) {
-        __WFI(); // wait for interrupt
+        //PlayDAC(buff, BUFF_SIZE);
+        //while(DACPlaybackBusy()) {}
+        /*__WFI(); // wait for interrupt
         if(refresh_flag == TRUE) {
             refresh_flag = FALSE;
             LCD_SetCursor(0, 0);
@@ -219,7 +261,7 @@ int main (void) {
                 JstckDirStr
                 );
             LCD_OutString(OutputBuffer);
-        }
+        }*/
     }
 
     return 0;
@@ -360,4 +402,82 @@ void Group1CallbackFunction(void *CallbackObject) {
 uint32_t ConvertFrequency(uint32_t NoteFrequency) {
     if(NoteFrequency == 0) return 0;
     return (PROJECT_CLOCK_FREQUENCY / ((32) * NoteFrequency));
+}
+
+static const uint16_t * volatile PlaySamples = 0;
+static volatile int32_t PlayIndex = 0;
+static volatile int32_t PlayStep = 1;
+static volatile uint32_t PlayRemaining = 0;
+static volatile uint32_t PlayBusy = 0;
+
+void PlayDAC(const uint16_t *samples, uint32_t count)
+{
+    // TODO: remember the buffer, start at its first sample, step forward,
+    // and set the number of samples left. Set PlayBusy LAST: the FIFO
+    // interrupt starts streaming as soon as it sees PlayBusy = 1.
+    PlaySamples = samples;
+    PlayRemaining = count;
+    PlayStep = 1;
+    PlayIndex = 0;
+    
+    PlayBusy = 1;
+}
+
+void PlayDACReversed(const uint16_t *samples, uint32_t count)
+{
+    // TODO: same as PlayDAC(), but start at the LAST sample and
+    // step backward. If your callback uses PlayIndex, PlayStep and
+    // PlayRemaining, it needs no change at all.
+    PlaySamples = samples;
+    PlayRemaining = count;
+    PlayStep = -1;
+    PlayIndex = count - 1;
+
+    PlayBusy = 1;
+}
+
+uint32_t DACPlaybackBusy(void)
+{
+    return PlayBusy;
+}
+
+// Called from DAC0_IRQHandler when the FIFO is half empty:
+// push the next recorded sample, or hold mid-scale when idle.
+static void DACFifoRefill(void *CallbackObject)
+{
+    const int BUFF_SIZE = 4096;
+    volatile int16_t buff[BUFF_SIZE];
+
+    int16_t f = 330; // playback Hz, up to 16384 :)
+    int16_t delta = (int16_t)(((int32_t)f * LUT_SIZE ) / SAMPLE_RATE);
+    volatile int16_t phase = 0;
+
+    for (int i = 0; i < BUFF_SIZE; ++i)
+    {
+        buff[i] = 0.1 * (LUT[phase] + 2047);
+        
+        phase += delta;
+        phase &= LUT_SIZE-1;
+    }
+
+    // IIDX names the pending interrupt; reading it also clears that flag.
+    switch (DAC0->CPU_INT.IIDX) {
+        case DAC12_CPU_INT_IIDX_STAT_FIFO1B2IFG:   // FIFO half empty
+            // TODO: if a buffer is playing, send its next sample with
+            // WriteDAC(), move PlayIndex by PlayStep, count down
+            // PlayRemaining, and clear PlayBusy after the last sample.
+            // Otherwise send DAC_MIDSCALE (silence).
+            if(PlayBusy) {
+                WriteDAC(DAC0, PlaySamples[PlayIndex]);
+                PlayIndex += PlayStep;
+                PlayRemaining -= 1;
+                if(PlayRemaining == 0) PlayBusy = 0;
+            }
+            else {
+                WriteDAC(DAC0, DAC_MIDSCALE);
+            }
+            break;
+        default:
+            break;
+    }
 }

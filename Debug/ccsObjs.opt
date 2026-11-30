@@ -1,5 +1,6 @@
 "./FSM.o"
 "./main.o"
+"./playback.o"
 "./startup_mspm0g350x_ticlang.o"
 "./LP_MSPM0G3507/LP_MSPM0G3507/ADC.o"
 "./LP_MSPM0G3507/LP_MSPM0G3507/DAC.o"
