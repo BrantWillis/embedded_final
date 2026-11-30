@@ -25,6 +25,8 @@
 #include "music.h"
 #include "song_lib.h"
 #include "../LP_MSPM0G3507/LCD.h"
+#include "../LP_MSPM0G3507/ADC.h"
+#include "../LP_MSPM0G3507/DAC.h"
 
 #include <stdio.h>
 #include <math.h>
@@ -34,6 +36,14 @@ const int sample_rate = 48000;       // sample rate (Hz)
 #define LUT_SIZE 1024  // lookup table size
 
 uint16_t LUT[LUT_SIZE];      // our sine wave LUT
+
+#define DAC_SAMPLE_RATE 16000
+
+ADC_Config JoystickADCConfig = {
+    .channel        = 2,
+    .reference      = ADCVREF_VDDA, 
+    .ClockFrequency = CLOCK_FREQUENCY
+};
 
 // Function prototypes
 FSMState NextStateDiagram(void *FSM);
@@ -142,6 +152,8 @@ int main (void) {
     };
 
     InitializeBoosterpack(CLOCK_FREQUENCY);
+    InitializeADC(ADC0, &JoystickADCConfig);
+
 
     LCD_Init();
     LCD_FillScreen(LCD_BLACK);
@@ -254,6 +266,9 @@ void PlayNote(uint32_t frequency) {
 void TimerG8CallbackFunction(void *CallbackObject) {
     FSMType *FSM_l = (FSMType *)CallbackObject;
 
+   
+    
+
     /*
 
     JOYSTICK ADC READ HERE
@@ -263,6 +278,32 @@ void TimerG8CallbackFunction(void *CallbackObject) {
     if direction isn't center and we were in STOP, go to START
     
     */
+    uint16_t joy_read_value;
+
+    uint16_t left_thresh = 1023;
+    uint16_t right_thresh = 3071;
+
+    joy_read_value = ReadADC(ADC0);    
+    if (joy_read_value < left_thresh) {
+        FSM_l->SongIndex--; 
+        FSM_l->JoystickDirection = JOYSTICK_LEFT;
+        FSM_l->CurrentNote = 0; 
+        FSM_l->IntervalCounter = 0; 
+        refresh_flag = TRUE;
+        FSM_l->CurrentState = Start;
+    }
+    
+    else if (joy_read_value > right_thresh) {
+        FSM_l->SongIndex++; 
+        FSM_l->JoystickDirection = JOYSTICK_RIGHT;
+        FSM_l->CurrentNote = 0; 
+        FSM_l->IntervalCounter = 0; 
+        refresh_flag = TRUE;
+        FSM_l->CurrentState = Start;
+    }
+    else if (joy_read_value < 3071 || joy_read_value > 1023) {
+        FSM_l->JoystickDirection = JOYSTICK_CENTER;
+    }
 
     //loop around song library functionality
     if(FSM_l->SongIndex == library_size) FSM_l->SongIndex = 0;
@@ -309,7 +350,7 @@ void Group1CallbackFunction(void *CallbackObject) {
         FSM_l->Input2 = TRUE;
     }
 
-    FSM_l->CurrentState = NextStateFunction(FSM_l);
+    FSM_l->CurrentState = FSM_l->NextStateFuncPtr(FSM_l);
 
     //refresh on every press even if state doesn't change (safer)
     refresh_flag = TRUE;

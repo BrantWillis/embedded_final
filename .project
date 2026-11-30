@@ -21,7 +21,12 @@
 		<link>
 			<name>LP_MSPM0G3507</name>
 			<type>2</type>
-			<location>/Users/brantwillis/ECE3430_workspace/LP_MSPM0G3507</location>
+			<location>C:/Users/brantwillis/ECE3430_workspace/LP_MSPM0G3507</location>
+		</link>
+		<link>
+			<name>LP_MSPM0G3507/LP_MSPM0G3507</name>
+			<type>2</type>
+			<location>C:/Users/lejav/workspace_ccstheia/LP_MSPM0G3507</location>
 		</link>
 	</linkedResources>
 </projectDescription>
