@@ -259,30 +259,34 @@ void TimerG8CallbackFunction(void *CallbackObject) {
     
     */
     uint16_t joy_read_value;
+    static uint8_t joy_threshold_bool = FALSE;
 
     uint16_t left_thresh = 1023;
     uint16_t right_thresh = 3071;
 
     joy_read_value = ReadADC(ADC0);    
-    if (joy_read_value < left_thresh) {
+    if (joy_read_value < left_thresh && joy_threshold_bool == FALSE) {
         FSM_l->SongIndex--; 
         FSM_l->JoystickDirection = JOYSTICK_LEFT;
         FSM_l->CurrentNote = 0; 
         FSM_l->IntervalCounter = 0; 
         refresh_flag = TRUE;
         FSM_l->CurrentState = Start;
+        joy_threshold_bool = TRUE;
     }
     
-    else if (joy_read_value > right_thresh) {
+    else if (joy_read_value > right_thresh  && joy_threshold_bool == FALSE) {
         FSM_l->SongIndex++; 
         FSM_l->JoystickDirection = JOYSTICK_RIGHT;
         FSM_l->CurrentNote = 0; 
         FSM_l->IntervalCounter = 0; 
         refresh_flag = TRUE;
         FSM_l->CurrentState = Start;
+        joy_threshold_bool = TRUE;
     }
     else if (joy_read_value < 3071 || joy_read_value > 1023) {
         FSM_l->JoystickDirection = JOYSTICK_CENTER;
+        joy_threshold_bool = FALSE;
     }
 
     //loop around song library functionality
