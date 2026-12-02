@@ -286,6 +286,7 @@ void TimerG8CallbackFunction(void *CallbackObject) {
     }
     else if (joy_read_value < 3071 || joy_read_value > 1023) {
         FSM_l->JoystickDirection = JOYSTICK_CENTER;
+        refresh_flag = TRUE;
         joy_threshold_bool = FALSE;
     }
 
