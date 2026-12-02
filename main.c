@@ -102,7 +102,7 @@ Timer_ClockConfig TimerG8ClockConfig =
 };
 Timer_TimerConfig TimerG8TimerConfig =
 {
- .period = 1953,
+ .period = 2925,
  .timerMode = (GPTIMER_CTRCTL_CM_DOWN | GPTIMER_CTRCTL_REPEAT_REPEAT_1)
 };
 Timer_InterruptConfig TimerG8InterruptConfig = 
@@ -346,7 +346,7 @@ static void DACFifoRefill(void *CallbackObject)
         case DAC12_CPU_INT_IIDX_STAT_FIFO1B2IFG:   // FIFO half empty
             if(f != 0) {
                 //play at current frequency, 0.01 is volume scaler
-                WriteDAC(DAC0, 0.01 * (LUT[phase_accum]) + 2047);
+                WriteDAC(DAC0, 0.5 * (LUT[phase_accum]) + 2047);
             
                 phase_accum += delta;
                 phase_accum &= LUT_SIZE-1;
