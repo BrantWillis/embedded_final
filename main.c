@@ -246,25 +246,15 @@ void PlayNote(uint32_t frequency) {
 void TimerG8CallbackFunction(void *CallbackObject) {
     FSMType *FSM_l = (FSMType *)CallbackObject;
 
-   
-    
-
-    /*
-
-    JOYSTICK ADC READ HERE
-    read value, convert to direction, set in FSM_l
-    increment SongIndex if right, decrement if left (remember to set IntervalCounter and CurrentNote to 0 too)
-    set refresh flag if value changes
-    if direction isn't center and we were in STOP, go to START
-    
-    */
-    uint16_t joy_read_value;
-    static uint8_t joy_threshold_bool = FALSE;
+    uint16_t joy_read_value = 2047;
 
     uint16_t left_thresh = 1023;
     uint16_t right_thresh = 3071;
 
-    joy_read_value = ReadADC(ADC0);    
+    static uint8_t joy_threshold_bool = FALSE;
+
+    joy_read_value = ReadADC(ADC0);
+
     if (joy_read_value < left_thresh && joy_threshold_bool == FALSE) {
         FSM_l->SongIndex--; 
         FSM_l->JoystickDirection = JOYSTICK_LEFT;
@@ -274,8 +264,7 @@ void TimerG8CallbackFunction(void *CallbackObject) {
         FSM_l->CurrentState = Start;
         joy_threshold_bool = TRUE;
     }
-    
-    else if (joy_read_value > right_thresh  && joy_threshold_bool == FALSE) {
+    else if (joy_read_value > right_thresh && joy_threshold_bool == FALSE) {
         FSM_l->SongIndex++; 
         FSM_l->JoystickDirection = JOYSTICK_RIGHT;
         FSM_l->CurrentNote = 0; 
@@ -284,9 +273,12 @@ void TimerG8CallbackFunction(void *CallbackObject) {
         FSM_l->CurrentState = Start;
         joy_threshold_bool = TRUE;
     }
-    else if (joy_read_value < 3071 || joy_read_value > 1023) {
-        FSM_l->JoystickDirection = JOYSTICK_CENTER;
-        refresh_flag = TRUE;
+ 
+    else if (joy_read_value >= left_thresh && joy_read_value <= right_thresh) {
+        if (FSM_l->JoystickDirection != JOYSTICK_CENTER) {
+            FSM_l->JoystickDirection = JOYSTICK_CENTER;
+            refresh_flag = TRUE;
+        }
         joy_threshold_bool = FALSE;
     }
 
